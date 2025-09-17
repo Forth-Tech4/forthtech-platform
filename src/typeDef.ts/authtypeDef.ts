@@ -1,59 +1,45 @@
-import { gql } from 'apollo-server-express';
+import { gql } from "apollo-server-express";
 
-export const authTypeDefs = gql`
+const authTypeDefs = gql`
   type User {
     id: ID!
-    email: String!
-    name: String!
+    firstName: String!
+    middleName: String
+    lastName: String!
+    email: String
+    mobileNumber: String!
+    dob: String
     role: String!
-    createdAt: String!
-    updatedAt: String!
   }
 
-  type SignUpPayload {
-    user: User!
-    success: Boolean!
-    message: String!
-  }
-
-  type LoginPayload {
-    user: User!
+  type Tokens {
     accessToken: String!
     refreshToken: String!
-    expiresIn: Int!
     expiresAt: String!
-    success: Boolean!
-    message: String!
   }
 
-  type RefreshTokenPayload {
-    accessToken: String!
-    refreshToken: String!
-    expiresIn: Int!
-    expiresAt: String!
-    success: Boolean!
-    message: String!
+  type AuthResponse {
+    status: Int!
+    message: String
+    error: String
+    data: User
+    tokens: Tokens
   }
 
-  type LogoutPayload {
-    success: Boolean!
-    message: String!
-  }
-
-  type ErrorDetail {
-    field: String
-    message: String!
-  }
-
-  type ValidationError {
-    message: String!
-    errors: [ErrorDetail!]!
-  }
-
-  input SignUpInput {
-    email: String!
+  input RegisterInput {
+    firstName: String!
+    middleName: String
+    lastName: String!
+    email: String
+    mobileNumber: String!
     password: String!
-    name: String!
+    dob: String!
+    role: String!
+    securityQuestionId: ID!
+    securityAnswer: String!
+    guardianName: String
+    guardianEmail: String
+    guardianContactNumber: String
   }
 
   input LoginInput {
@@ -61,18 +47,10 @@ export const authTypeDefs = gql`
     password: String!
   }
 
-  input RefreshTokenInput {
-    refreshToken: String!
-  }
-
-  type Query {
-    me: User
-  }
-
-  type Mutation {
-    signUp(input: SignUpInput!): SignUpPayload!
-    login(input: LoginInput!): LoginPayload!
-    refreshToken(input: RefreshTokenInput!): RefreshTokenPayload!
-    logout: LogoutPayload!
+  extend type Mutation {
+    registerUser(input: RegisterInput!): AuthResponse
+    loginUser(input: LoginInput!): AuthResponse
   }
 `;
+
+export default authTypeDefs;

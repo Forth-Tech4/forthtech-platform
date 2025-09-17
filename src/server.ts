@@ -5,9 +5,10 @@ import mongoose from "mongoose";
 import schema from "./schema/schema";
 import cors from "cors";
 import uploadRouter from "./services/fileUpload"; 
-import { verifyAccessToken } from "./graphql/authResolver";
+// import { verifyAccessToken } from "./graphql/authResolver";
 import editorRouter from "./services/editorRouter"
 import bodyParser from "body-parser";
+import { verifyAccessToken } from "./middleware/auth";
 
 const startServer = async () => {
   dotenv.config();
@@ -29,6 +30,7 @@ const startServer = async () => {
       if (token) {
         try {
           user = verifyAccessToken(token);
+          console.log("userre",user)
         } catch (error) {
           console.log('Invalid token:', error instanceof Error ? error.message : 'Unknown error');
         }

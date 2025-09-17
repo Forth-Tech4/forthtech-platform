@@ -1,6 +1,6 @@
 import { successResponse, errorResponse } from "../utils/reponsehandler";
 import Category from "../models/category";
-import { User } from "../models/user";
+import User from "../models/user";
 import Index from "../models/indexes";
 import { withAuth } from "../middleware/auth";
 export const categoryResolver = {
@@ -83,7 +83,7 @@ export const categoryResolver = {
           const category = await Category.create({
             name,
             description,
-            created_by: context.user.userId,
+            created_by: context.user.id,
           });
           return successResponse(
             category,
@@ -91,6 +91,7 @@ export const categoryResolver = {
             200
           );
         } catch (err) {
+          console.log(err)
           return errorResponse("Failed to create category", err, 500);
         }
       }

@@ -1,5 +1,15 @@
 import { AuthenticationError } from 'apollo-server-express';
-import { verifyAccessToken } from '../graphql/authResolver';
+// import { verifyAccessToken } from '../graphql/authResolver';
+import jwt from "jsonwebtoken";
+
+const JWT_SECRET = process.env.JWT_SECRET! || "defaultSecret";
+
+export interface DecodedToken {
+  id: string;
+  role: string;
+  iat: number;
+  exp: number;
+}
 
 // Auth middleware to check if user is authenticated
 export const requireAuth = (context: any) => {
@@ -42,4 +52,16 @@ export const withAdminAuth = (resolver: Function) => {
     requireAdmin(context);
     return resolver(parent, args, context, info);
   };
+};
+
+// ✅ Verify Access Token
+export const verifyAccessToken = (token: string): any | null => {
+  try {
+const decoded = jwt.verify(token, process.env.JWT_SECRET!); // Must match the one above
+    console.log("decodede",decoded)
+    return decoded;
+  } catch (err) {
+    console.error("JWT verification failed:", err);
+    return null;
+  }
 };

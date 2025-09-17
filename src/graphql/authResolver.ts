@@ -1,323 +1,173 @@
-// @ts-nocheck
-import { User } from '../models/user';
-import bcrypt from 'bcryptjs';
-import * as jwt from 'jsonwebtoken';
-import { AuthenticationError, UserInputError, ForbiddenError } from 'apollo-server-express';
-import dotenv from 'dotenv';
-
-// Load environment
+import bcrypt from "bcryptjs";
+import User from "../models/user";
+import { successResponse, errorResponse } from "../utils/reponsehandler";
+import Student from "../models/studentProfile";
+import Role from "../models/role";
+import securityQuestion from "../models/securityQuestion";
+import predefineQuestion from "../models/predefineQuestion";
+import jwt, { SignOptions } from "jsonwebtoken";
+import dotenv from "dotenv";
 dotenv.config();
 
-// JWT Configuration
-const JWT_SECRET = process.env.JWT_SECRET || 'your-super-secret-jwt-key-change-this-in-production';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'your-super-secret-refresh-key-change-this-in-production';
-
-// Expiry (seconds) from ENV with defaults
-const ACCESS_TOKEN_EXPIRE_SECONDS = Number(process.env.ACCESS_TOKEN_EXPIRE_SECONDS || 86400);
-const REFRESH_TOKEN_EXPIRE_SECONDS = Number(process.env.REFRESH_TOKEN_EXPIRE_SECONDS || 604800);
-
-// jwt.sign accepts seconds strings like '3600s'
-const ACCESS_TOKEN_EXPIRE = `${ACCESS_TOKEN_EXPIRE_SECONDS}s`;
-const REFRESH_TOKEN_EXPIRE = `${REFRESH_TOKEN_EXPIRE_SECONDS}s`;
-
-// Helper function to generate tokens
-const generateTokens = (userId: string) => {
-  const accessToken = jwt.sign(
-    { userId, type: 'access' },
-    JWT_SECRET,
-    { expiresIn: ACCESS_TOKEN_EXPIRE }
-  );
-  
-  const refreshToken = jwt.sign(
-    { userId, type: 'refresh' },
-    JWT_REFRESH_SECRET,
-    { expiresIn: REFRESH_TOKEN_EXPIRE }
-  );
-  
-  return { accessToken, refreshToken };
-};
-
-// Input validation helper
-const validateEmail = (email: string): boolean => {
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
-};
-
-const validatePassword = (password: string): { isValid: boolean; message?: string } => {
-  if (password.length < 6) {
-    return { isValid: false, message: 'Password must be at least 6 characters long' };
-  }
-  if (password.length > 128) {
-    return { isValid: false, message: 'Password must be less than 128 characters' };
-  }
-  return { isValid: true };
-};
-
-const validateName = (name: string): { isValid: boolean; message?: string } => {
-  if (!name || name.trim().length === 0) {
-    return { isValid: false, message: 'Name is required' };
-  }
-  if (name.trim().length < 2) {
-    return { isValid: false, message: 'Name must be at least 2 characters long' };
-  }
-  if (name.trim().length > 50) {
-    return { isValid: false, message: 'Name must be less than 50 characters' };
-  }
-  return { isValid: true };
-};
-
-// Helper function to verify access token
-export const verifyAccessToken = (token: string) => {
-  try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; type: string };
-    if (decoded.type !== 'access') {
-      throw new AuthenticationError('Invalid token type. Access token required.');
-    }
-    return decoded;
-  } catch (error) {
-    if (error instanceof jwt.TokenExpiredError) {
-      throw new AuthenticationError('Access token has expired. Please refresh your token.');
-    } else if (error instanceof jwt.JsonWebTokenError) {
-      throw new AuthenticationError('Invalid access token. Please login again.');
-    } else {
-      throw new AuthenticationError('Authentication failed. Please login again.');
-    }
-  }
-};
-
-// Helper function to verify refresh token
-const verifyRefreshToken = (token: string) => {
-  try {
-    const decoded = jwt.verify(token, JWT_REFRESH_SECRET) as { userId: string; type: string };
-    if (decoded.type !== 'refresh') {
-      throw new AuthenticationError('Invalid token type. Refresh token required.');
-    }
-    return decoded;
-  } catch (error) {
-    if (error instanceof jwt.TokenExpiredError) {
-      throw new AuthenticationError('Refresh token has expired. Please login again.');
-    } else if (error instanceof jwt.JsonWebTokenError) {
-      throw new AuthenticationError('Invalid refresh token. Please login again.');
-    } else {
-      throw new AuthenticationError('Token verification failed. Please login again.');
-    }
-  }
-};
-
 export const authResolver = {
-  Query: {
-    me: async (_: any, __: any, context: any) => {
-      const user = context.user;
-      if (!user) {
-        throw new AuthenticationError('Authentication required. Please login to access your profile.');
-      }
-      
-      try {
-        const foundUser = await User.findById((user as any).userId).select('-password -refreshToken');
-        if (!foundUser) {
-          throw new AuthenticationError('User account not found. Please contact support.');
-        }
-        
-        return foundUser;
-      } catch (error) {
-        if (error instanceof AuthenticationError) {
-          throw error;
-        }
-        throw new AuthenticationError('Failed to retrieve user information. Please try again.');
-      }
-    },
-  },
-
   Mutation: {
-    signUp: async (_: any, { input }: { input: { email: string; password: string; name: string } }) => {
-      const { email, password, name } = input;
-
-      // Input validation
-      if (!email || !password || !name) {
-        throw new UserInputError('All fields are required: email, password, and name.');
-      }
-
-      // Validate email format
-      if (!validateEmail(email)) {
-        throw new UserInputError('Please enter a valid email address.');
-      }
-
-      // Validate password
-      const passwordValidation = validatePassword(password);
-      if (!passwordValidation.isValid) {
-        throw new UserInputError(passwordValidation.message!);
-      }
-
-      // Validate name
-      const nameValidation = validateName(name);
-      if (!nameValidation.isValid) {
-        throw new UserInputError(nameValidation.message!);
-      }
-
+    registerUser: async (_: any, { input }: any) => {
       try {
+        let {
+          firstName,
+          middleName,
+          lastName,
+          email,
+          mobileNumber,
+          password,
+          dob,
+          role,
+          securityQuestionId,
+          securityAnswer,
+          guardianName,
+          guardianEmail,
+          guardianContactNumber,
+        } = input;
+        const roleData = await Role.findById(role);
+        console.log("roledatata...",roleData)
+        if (!roleData) {
+          return errorResponse("nvalid roleId", undefined, 409);
+        }
+
+        // ✅ Validate predefined security question
+        const predefinedQ = await predefineQuestion.findById(securityQuestionId);
+        if (!predefinedQ) {
+          return errorResponse("Invalid securityQuestionId", undefined, 400);
+        }
+
+        // Age check
+        const birthDate = new Date(dob);
+        const today = new Date();
+        const age =
+          today.getFullYear() -
+          birthDate.getFullYear() -
+          (today <
+          new Date(
+            today.getFullYear(),
+            birthDate.getMonth(),
+            birthDate.getDate()
+          )
+            ? 1
+            : 0);
+
+        if (roleData.name.toLowerCase()=== "student" && age < 18) {
+          if (!guardianName || !guardianEmail || !guardianContactNumber) {
+            return errorResponse(
+              "Guardian details required for students under 18",
+              undefined,
+              400
+            );
+          }
+          email=guardianEmail
+          
+        }
         // Check if user already exists
-        const existingUser = await User.findOne({ email: email.toLowerCase() });
-        if (existingUser) {
-          throw new UserInputError('An account with this email already exists. Please use a different email or try logging in.');
+        const exists = await User.findOne({ email });
+        if (exists) {
+          return errorResponse("Email already registered", undefined, 409);
         }
 
         // Hash password
-        const hashedPassword = await bcrypt.hash(password, 12);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Create user
-        const user = new User({
-          email: email.toLowerCase().trim(),
+        // Create User
+        const user = await User.create({
+          firstName,
+          middleName,
+          lastName,
+          email,
+          mobileNumber,
           password: hashedPassword,
-          name: name.trim(),
-          role: 'admin',
+          role, // link to role collection if you have it
+          dob,
+        });
+        // Save security question separately
+        await securityQuestion.create({
+          userId: user._id,
+          question: securityQuestionId,
+          answer: securityAnswer,
         });
 
-        await user.save();
-
-        return {
-          user: {
-            id: user._id,
-            email: user.email,
-            name: user.name,
-            role: user.role,
-            createdAt: user.createdAt.toISOString(),
-            updatedAt: user.updatedAt.toISOString(),
-          },
-          success: true,
-          message: 'Account created successfully! Please login to continue.',
-        };
-      } catch (error) {
-        if (error instanceof UserInputError) {
-          throw error;
+        // If student, also insert guardian info in Student profile
+        if (roleData.name.toLowerCase()=== "student") {
+          await Student.create({
+            userId: user._id,
+            parentGuardianName: guardianName || null,
+            guardianEmail: guardianEmail || null,
+            guardianContactNumber: guardianContactNumber || null,
+          });
         }
-        throw new UserInputError('Failed to create account. Please try again later.');
+
+        return successResponse(user, "User registered successfully", 200);
+      } catch (err) {
+        return errorResponse("Failed to register user", err, 500);
       }
     },
-
-    login: async (_: any, { input }: { input: { email: string; password: string } }) => {
-      const { email, password } = input;
-
-      // Input validation
-      if (!email || !password) {
-        throw new UserInputError('Both email and password are required.');
-      }
-
-      // Validate email format
-      if (!validateEmail(email)) {
-        throw new UserInputError('Please enter a valid email address.');
-      }
-
+        // ✅ New Login
+    loginUser: async (_: any, { input }: any) => {
       try {
-        // Find user
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const { email, password } = input;
+
+        // Check if user exists
+        const user:any = await User.findOne({ email }).populate("role");
         if (!user) {
-          throw new AuthenticationError('Invalid email or password. Please check your credentials and try again.');
+          return errorResponse("Invalid email or password", undefined, 401);
         }
 
-        // Check password
-        const isPasswordValid = await bcrypt.compare(password, user.password);
-        if (!isPasswordValid) {
-          throw new AuthenticationError('Invalid email or password. Please check your credentials and try again.');
+        // Compare passwords
+        const isMatch = await bcrypt.compare(password, user.password);
+        if (!isMatch) {
+          return errorResponse("Invalid email or password", undefined, 401);
         }
 
-        // Generate tokens
-        const { accessToken, refreshToken } = generateTokens((user._id as any).toString());
 
-        // Save refresh token to database
-        user.refreshToken = refreshToken;
-        await user.save();
+const accessToken = jwt.sign(
+  { id: user._id, role: user.role?.name },
+  process.env.JWT_SECRET!,
+  { expiresIn: process.env.ACCESS_TOKEN_EXPIRES || "1d" } as SignOptions
+);
 
-        // Calculate expiry info for access token
-        const expiresIn = ACCESS_TOKEN_EXPIRE_SECONDS;
-        const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
+const refreshToken = jwt.sign(
+  { id: user._id },
+  process.env.REFRESH_SECRET!,
+  { expiresIn: process.env.REFRESH_TOKEN_EXPIRES || "7d" } as SignOptions
+);
+
+        // Calculate expiration time
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+        // Format response user data
+        const userData = {
+          id: user._id,
+          firstName: user.firstName,
+          middleName: user.middleName,
+          lastName: user.lastName,
+          email: user.email,
+          mobileNumber: user.mobileNumber,
+          dob: user.dob,
+          role: user.role?.name || "Unknown",
+        };
 
         return {
-          user: {
-            id: user._id,
-            email: user.email,
-            name: user.name,
-            role: user.role,
-            createdAt: user.createdAt.toISOString(),
-            updatedAt: user.updatedAt.toISOString(),
+          status: 200,
+          message: "Login successful",
+          error: null,
+          data: userData,
+          tokens: {
+            accessToken,
+            refreshToken,
+            expiresAt,
           },
-          accessToken,
-          refreshToken,
-          expiresIn,
-          expiresAt,
-          success: true,
-          message: 'Login successful! Welcome back.',
         };
-      } catch (error) {
-        if (error instanceof UserInputError || error instanceof AuthenticationError) {
-          throw error;
-        }
-        throw new AuthenticationError('Login failed. Please try again later.');
+      } catch (err) {
+        return errorResponse("Failed to login", err, 500);
       }
     },
 
-    refreshToken: async (_: any, { input }: { input: { refreshToken: string } }) => {
-      const { refreshToken } = input;
-
-      if (!refreshToken) {
-        throw new UserInputError('Refresh token is required.');
-      }
-
-      try {
-        // Verify refresh token
-        const decoded = verifyRefreshToken(refreshToken);
-
-        // Find user and verify refresh token matches
-        const user = await User.findById((decoded as any).userId);
-        if (!user) {
-          throw new AuthenticationError('User not found. Please login again.');
-        }
-        
-        if (user.refreshToken !== refreshToken) {
-          throw new AuthenticationError('Invalid refresh token. Please login again.');
-        }
-
-        // Generate new tokens
-        const { accessToken, refreshToken: newRefreshToken } = generateTokens((user._id as any).toString());
-
-        // Update refresh token in database
-        user.refreshToken = newRefreshToken;
-        await user.save();
-
-        const expiresIn = ACCESS_TOKEN_EXPIRE_SECONDS;
-        const expiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
-
-        return {
-          accessToken,
-          refreshToken: newRefreshToken,
-          expiresIn,
-          expiresAt,
-          success: true,
-          message: 'Tokens refreshed successfully.',
-        };
-      } catch (error) {
-        if (error instanceof UserInputError || error instanceof AuthenticationError) {
-          throw error;
-        }
-        throw new AuthenticationError('Token refresh failed. Please login again.');
-      }
-    },
-
-    logout: async (_: any, __: any, context: any) => {
-      const user = context.user;
-      if (!user) {
-        throw new AuthenticationError('You must be logged in to logout.');
-      }
-
-      try {
-        // Clear refresh token from database
-        await User.findByIdAndUpdate((user as any).userId, { refreshToken: null });
-        return {
-          success: true,
-          message: 'Logged out successfully. See you next time!',
-        };
-      } catch (error) {
-        throw new AuthenticationError('Logout failed. Please try again.');
-      }
-    },
   },
 };

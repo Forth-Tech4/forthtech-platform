@@ -22,7 +22,7 @@ const categoryTypeDefs = gql`
     error: String
     data: Category
   }
-
+                                                                              
   type CategoryListResponse {
     status: Int!
     message: String
